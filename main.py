@@ -141,6 +141,11 @@ def run_monitor(args):
         monitor.notice("wishlist", "⚠️ Пропускаю помилкові записи:\n" + "\n".join(problems))
     else:
         monitor.clear_notice("wishlist")
+    try:
+        monitor.ask_size()
+    finally:
+        if not items and not sections:
+            browser.close()
     if not items and not sections:
         print("The wishlist is empty, so there is nothing to monitor.")
         report_delivery(notifier, state)

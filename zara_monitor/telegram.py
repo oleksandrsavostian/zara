@@ -32,20 +32,20 @@ class Telegram:
         self.failed = False
         self.delivered = False
 
-    def send(self, text, photo=""):
+    def send(self, text, photo="", keyboard=None):
         """Return whether Telegram accepted the message."""
         # A caption is limited to 1024 characters. A failed photo must not lose the alert.
-        delivered = bool(photo) and len(text) <= 1024 and self._post_photo(text, photo)
-        delivered = delivered or self._post(text)
+        delivered = bool(photo) and len(text) <= 1024 and self._post_photo(text, photo, keyboard)
+        delivered = delivered or self._post(text, keyboard)
         self.failed = self.failed or not delivered
         self.delivered = self.delivered or delivered
         return delivered
 
-    def _post_photo(self, text, photo):
+    def _post_photo(self, text, photo, keyboard=None):
         try:
             response = requests.post(
                 f"{self._api}/sendPhoto",
-                json={"chat_id": self._chat_id, "photo": photo, "caption": text, "reply_markup": KEYBOARD},
+                json={"chat_id": self._chat_id, "photo": photo, "caption": text, "reply_markup": keyboard or KEYBOARD},
                 timeout=30,
             )
         except requests.RequestException as error:
@@ -55,10 +55,10 @@ class Telegram:
             print(f"Telegram rejected the photo: HTTP {response.status_code} {_description(response)}", flush=True)
         return response.ok
 
-    def _post(self, text):
+    def _post(self, text, keyboard=None):
         try:
             response = requests.post(
-                f"{self._api}/sendMessage", json={"chat_id": self._chat_id, "text": text[:4000], "reply_markup": keyboard_for(text)}, timeout=20
+                f"{self._api}/sendMessage", json={"chat_id": self._chat_id, "text": text[:4000], "reply_markup": keyboard or keyboard_for(text)}, timeout=20
             )
         except requests.RequestException as error:
             # The exception text includes the URL, and so the token
@@ -95,6 +95,8 @@ class Console:
 
     failed = delivered = False
 
-    def send(self, text, photo=""):
+    def send(self, text, photo="", keyboard=None):
+        if keyboard:
+            print(f"[buttons] {keyboard['keyboard']}")
         print(f"[would send]{' with photo ' + photo if photo else ''}\n{text}\n", flush=True)
         return True

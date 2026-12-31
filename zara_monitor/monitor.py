@@ -2,8 +2,9 @@ import time
 from dataclasses import replace
 
 from . import arrivals, zara
+from .commands import SOLD_OUT, size_question
 from .history import History
-from .wishlist import display_code, normalize
+from .wishlist import Item, display_code, is_printed_code, normalize, parse_reference
 
 SITE_CHANGE_CONFIRMATIONS = 3
 # Cloud runs are minutes apart and each gets a new IP, so a few failures mean little
@@ -145,6 +146,36 @@ class Monitor:
                 record_failure(target, error)
             if self.halted or (check == self.check_new and self.state.data.get("new_halted")):
                 return
+
+    def ask_size(self):
+        """Send the product's own sizes as buttons, if a command came without one."""
+        reference = self.state.data.pop("ask", None)
+        if not reference:
+            return
+        code, variant, color = parse_reference(reference)
+        item = Item(code, ("any",), variant, color, is_printed_code(reference))
+        try:
+            product, colors = self.find_product(item)
+        except zara.NotFound as error:
+            self.state.data.pop("awaiting", None)
+            self.notifier.send(f"⚠️ Не знаходжу цей товар на Zara Словаччина. {error}\n{reference}")
+        except (zara.CheckFailed, zara.SiteChanged) as error:
+            log(f"{code}: could not read the sizes ({error})")
+            self.notifier.send(size_question(reference))
+        else:
+            sizes = {}
+            for color_ in colors:
+                for name, availability in color_.sizes:
+                    sizes[name] = sizes.get(name, False) or availability in zara.AVAILABLE
+            self.state.data["awaiting"] = {"ref": reference, "sizes": list(sizes)}
+            labels = [name if available else name + SOLD_OUT for name, available in sizes.items()]
+            rows = [labels[i : i + 3] for i in range(0, len(labels), 3)] + [["any", "❓ Допомога"]]
+            self.notifier.send(
+                f"{product.name}\nЯкий розмір? ❌ означає, що зараз немає.",
+                photo=colors[0].image,
+                keyboard={"keyboard": rows, "resize_keyboard": True},
+            )
+        self.state.save()
 
     def check(self, item):
         try:

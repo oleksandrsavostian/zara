@@ -35,6 +35,14 @@ MAX_FIELD_LENGTH = 40
 MAX_REPLY_LENGTH = 3500
 
 
+SOLD_OUT = " ❌"  # marks a size button that is not in stock right now
+
+
+def size_question(reference):
+    """Asked when the product itself can't be read for its sizes."""
+    return f"Який розмір? Натисніть кнопку або напишіть свій.\nТовар: {reference}"
+
+
 BUTTONS = {"📋 Список": "/list", "❓ Допомога": "/help", "🗑️ Очистити список": "/clear"}
 
 
@@ -117,8 +125,14 @@ class Commands:
             return None
         if not words[0].startswith("/"):
             awaiting = self.state.data.get("awaiting")
-            if awaiting and SIZE_WORD.fullmatch(words[0].rstrip(",")):
-                return self.add([awaiting, *words], bare=True)  # the answer to "which size?"
+            if awaiting:  # the answer to "which size?"
+                size = text.strip().removesuffix(SOLD_OUT.strip()).strip()
+                # A button: the whole text is one size, however Zara spells it
+                offered = next((s for s in awaiting["sizes"] if normalize(s) == normalize(size)), None)
+                if offered:
+                    return self.add_offered(awaiting["ref"], offered)
+                if SIZE_WORD.fullmatch(words[0].rstrip(",")):
+                    return self.add([awaiting["ref"], *words], bare=True)
             if re.match(r"(https?://)?([\w-]+\.)*zara\.com/", words[0], re.I):
                 return self.add(words, bare=True)  # a link and a size are enough
             if words[0].lower().rstrip(".:") == "ref" and len(words) > 1:
@@ -155,15 +169,28 @@ class Commands:
             return HELP
         return None
 
+    def forget_question(self):
+        asked = self.state.data.pop("ask", None)
+        if self.state.data.pop("awaiting", None) or asked:
+            self.state.save()
+
+    def add_offered(self, reference, size):
+        wishlist.add(self.path, reference, [size])
+        self.forget_question()
+        return f"✅ Додано {reference} (розмір {size}). Зараз перевірю."
+
     def add(self, words, bare=False):
         reference, sizes, color = split_arguments(words, bare)
         if not sizes:
-            self.state.data["awaiting"] = reference
+            if color:
+                return ADD_USAGE
+            # The check that follows in the same run reads the sizes and asks
+            self.state.data["ask"] = reference
+            self.state.data["awaiting"] = {"ref": reference, "sizes": []}
             self.state.save()
-            return f"Який розмір? Натисніть кнопку або напишіть свій.\nТовар: {reference}"
+            return None
         wishlist.add(self.path, reference, sizes, color)
-        if self.state.data.pop("awaiting", None):
-            self.state.save()
+        self.forget_question()
         details = f"розмір {', '.join(size.strip() for size in sizes.split(','))}"
         if color:
             details += f", колір {color}"
