@@ -26,7 +26,7 @@ HELP = """Щоб додати товар, надішліть артикул, р�
 
 Повідомлення читаю раз на кілька хвилин, тому відповідь не миттєва."""
 
-ADD_USAGE = "Який розмір? Надішліть так:\n2753/522 XS\n'any' означає будь-який."
+ADD_USAGE = "Напишіть розмір так:\n2753/522 XS\n'any' означає будь-який."
 ARTICLE = re.compile(r"\d{4,5}[/-]?\d{3}(?:[/-]?\d{3})?")
 SIZE_WORD = re.compile(r"any|X{0,3}[SL]|M|[2-5]XL|\d{2}", re.I)
 SEVERAL_SIZES = re.compile(r"(?:X{0,3}[SL]|M|[2-5]XL|\d{2})(?: (?:X{0,3}[SL]|M|[2-5]XL|\d{2}))+", re.I)
@@ -116,6 +116,9 @@ class Commands:
         if not words:
             return None
         if not words[0].startswith("/"):
+            awaiting = self.state.data.get("awaiting")
+            if awaiting and SIZE_WORD.fullmatch(words[0].rstrip(",")):
+                return self.add([awaiting, *words], bare=True)  # the answer to "which size?"
             if re.match(r"(https?://)?([\w-]+\.)*zara\.com/", words[0], re.I):
                 return self.add(words, bare=True)  # a link and a size are enough
             if words[0].lower().rstrip(".:") == "ref" and len(words) > 1:
@@ -155,8 +158,12 @@ class Commands:
     def add(self, words, bare=False):
         reference, sizes, color = split_arguments(words, bare)
         if not sizes:
-            return ADD_USAGE
+            self.state.data["awaiting"] = reference
+            self.state.save()
+            return f"Який розмір? Натисніть кнопку або напишіть свій.\nТовар: {reference}"
         wishlist.add(self.path, reference, sizes, color)
+        if self.state.data.pop("awaiting", None):
+            self.state.save()
         details = f"розмір {', '.join(size.strip() for size in sizes.split(','))}"
         if color:
             details += f", колір {color}"

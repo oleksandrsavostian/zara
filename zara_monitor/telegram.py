@@ -9,6 +9,16 @@ KEYBOARD = {
 }
 
 
+SIZE_KEYBOARD = {
+    "keyboard": [["XS", "S", "M"], ["L", "XL", "XXL"], ["any", "❓ Допомога"]],
+    "resize_keyboard": True,
+}
+
+
+def keyboard_for(text):
+    return SIZE_KEYBOARD if text.startswith("Який розмір?") else KEYBOARD
+
+
 class ReceiveFailed(Exception):
     def __init__(self, status, reason):
         super().__init__(reason)
@@ -48,7 +58,7 @@ class Telegram:
     def _post(self, text):
         try:
             response = requests.post(
-                f"{self._api}/sendMessage", json={"chat_id": self._chat_id, "text": text[:4000], "reply_markup": KEYBOARD}, timeout=20
+                f"{self._api}/sendMessage", json={"chat_id": self._chat_id, "text": text[:4000], "reply_markup": keyboard_for(text)}, timeout=20
             )
         except requests.RequestException as error:
             # The exception text includes the URL, and so the token
