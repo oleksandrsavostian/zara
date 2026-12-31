@@ -28,6 +28,7 @@ HELP = """Щоб додати товар, надішліть артикул, р�
 
 ADD_USAGE = "Напишіть розмір так:\n2753/522 XS\n'any' означає будь-який."
 ARTICLE = re.compile(r"\d{4,5}[/-]?\d{3}(?:[/-]?\d{3})?")
+PRINTED_ARTICLE = re.compile(r"(?<!\d)\d{4}/\d{3}(?:/\d{3})?(?!\d)")
 SIZE_WORD = re.compile(r"any|X{0,3}[SL]|M|[2-5]XL|\d{2}", re.I)
 SEVERAL_SIZES = re.compile(r"(?:X{0,3}[SL]|M|[2-5]XL|\d{2})(?: (?:X{0,3}[SL]|M|[2-5]XL|\d{2}))+", re.I)
 # These end up in a public file, so don't accept a whole sentence
@@ -125,7 +126,7 @@ class Commands:
             return None
         if not words[0].startswith("/"):
             awaiting = self.state.data.get("awaiting")
-            if awaiting:  # the answer to "which size?"
+            if isinstance(awaiting, dict):  # the answer to "which size?"
                 size = text.strip().removesuffix(SOLD_OUT.strip()).strip()
                 # A button: the whole text is one size, however Zara spells it
                 offered = next((s for s in awaiting["sizes"] if normalize(s) == normalize(size)), None)
@@ -139,6 +140,9 @@ class Commands:
                 words = words[1:]  # copied from the product page together with "REF."
             if ARTICLE.fullmatch(words[0].rstrip(",")):
                 return self.add([words[0].rstrip(","), *words[1:]], bare=True)
+            found = PRINTED_ARTICLE.search(text)
+            if found:  # "REF.5251/021/700", or a product name before the article
+                return self.add([found.group(), *text[found.end() :].split()], bare=True)
             return HELP if private else None
 
         command = words[0].split("@")[0].lower()
