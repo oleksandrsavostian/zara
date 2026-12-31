@@ -21,7 +21,7 @@ FAIL_AGAIN_AFTER = 24 * 3600
 
 
 def parse_args(argv=None):
-    parser = argparse.ArgumentParser(description="Zara Greece back-in-stock monitor")
+    parser = argparse.ArgumentParser(description="Zara Slovakia back-in-stock monitor")
     parser.add_argument("--wishlist", default=ROOT / "wishlist.yaml")
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -78,8 +78,8 @@ def receive_commands(args):
         if error.status == 409:
             notify_once(
                 telegram, state, "receive",
-                "⚠️ I can't read your commands, because another program uses this bot. "
-                "Create a separate bot for the Zara monitor with @BotFather.",
+                "⚠️ Не можу читати команди: цим ботом користується інша програма. "
+                "Створіть окремого бота через @BotFather.",
             )
         return
     print(f"::notice title=Telegram::Connected, {len(updates)} new update(s)")
@@ -127,7 +127,7 @@ def run_monitor(args):
         items, problems = wishlist.load(args.wishlist)
         names = wishlist.read_new(args.wishlist)
     except wishlist.WishlistError as error:
-        notify_once(notifier, state, "wishlist", f"⚠️ The monitor can't read the wishlist.\n{error}")
+        notify_once(notifier, state, "wishlist", f"⚠️ Не вдається прочитати список товарів.\n{error}")
         print(f"::error::{' '.join(str(error).split())}")
         report_delivery(notifier, state)
         return
@@ -138,7 +138,7 @@ def run_monitor(args):
     monitor = Monitor(items, browser, notifier, state, sections=sections, history=history)
     history.record_run(items, sections)  # also when there's nothing to check, or it's stopped
     if problems:
-        monitor.notice("wishlist", "⚠️ Skipping invalid wishlist entries:\n" + "\n".join(problems))
+        monitor.notice("wishlist", "⚠️ Пропускаю помилкові записи:\n" + "\n".join(problems))
     else:
         monitor.clear_notice("wishlist")
     if not items and not sections:

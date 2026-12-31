@@ -13,6 +13,15 @@ BLOCKS_BEFORE_BACKOFF = 3
 MAX_BACKOFF = 3600
 
 
+STATUS = {
+    "in_stock": "є",
+    "low_on_stock": "мало",
+    "out_of_stock": "немає",
+    "coming_soon": "скоро буде",
+    "back_soon": "скоро повернеться",
+}
+
+
 def log(message):
     print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}", flush=True)
 
@@ -124,8 +133,8 @@ class Monitor:
                 if self.blocked_rounds >= BLOCKS_BEFORE_WARNING:
                     self.notice(
                         "blocked",
-                        "⚠️ Zara is refusing the monitor's requests, so I could miss a restock. This "
-                        "is a block, not a website change. I'll tell you when it works again.",
+                        "⚠️ Zara не пускає бота, тому я можу пропустити появу розміру. Це блокування, "
+                        "а не зміна сайту. Напишу, коли знову запрацює.",
                     )
                 return
             except zara.CheckFailed as error:
@@ -151,7 +160,7 @@ class Monitor:
     def find_product(self, item):
         saved = self.state.data["items"].setdefault(item.key, {})
         codes = [saved["code"]] if saved.get("code") else item.candidates()
-        found, problem = [], zara.NotFound("The product is not on Zara Greece")
+        found, problem = [], zara.NotFound("Товару немає на Zara Словаччина.")
         for index, code in enumerate(codes):
             if index:
                 self.sleep(3)
@@ -167,7 +176,7 @@ class Monitor:
             choices = "\n".join(
                 f"{product.name}: {replace(item, code=code).url}" for code, product, _ in found
             )
-            raise zara.NotFound(f"Several products share this code, so add it by link:\n{choices}\n")
+            raise zara.NotFound(f"Цей артикул мають кілька товарів, додайте посиланням:\n{choices}\n")
         code, product, colors = found[0]
         if item.short:
             saved["code"] = code
@@ -176,7 +185,7 @@ class Monitor:
     def where(self, item):
         saved = self.state.data["items"].get(item.key, {})
         if item.short and not saved.get("code"):
-            return f"Code {display_code(item.code)}"
+            return f"Артикул {display_code(item.code)}"
         return item.page_url(saved)
 
     def read_stock(self, item):
@@ -208,7 +217,7 @@ class Monitor:
         self.state.data["blocked_rounds"] = 0
         self.state.data.pop("retry_at", None)
         if self.clear_notice("blocked"):
-            self.notifier.send("✅ Zara is reachable again. Monitoring is back to normal.")
+            self.notifier.send("✅ Zara знову доступна. Перевірки працюють.")
 
     def record_failure(self, item, error):
         saved = self.state.data["items"].setdefault(item.key, {})
@@ -218,7 +227,7 @@ class Monitor:
         if saved["failures"] >= FAILURES_BEFORE_WARNING:
             self.notice(
                 f"failing:{item.key}",
-                f"⚠️ I keep failing to check this item, so I could miss a restock. Still retrying.\n{self.where(item)}",
+                f"⚠️ Не вдається перевірити цей товар, тому я можу пропустити появу. Пробую далі.\n{self.where(item)}",
             )
 
     def handle_not_found(self, item, error):
@@ -229,8 +238,8 @@ class Monitor:
         self.state.save()
         self.notice(
             f"missing:{item.key}",
-            f"⚠️ I can't find this item on Zara Greece. {error}\n"
-            f"I'll keep looking in case it returns.\n{self.where(item)}",
+            f"⚠️ Не знаходжу цей товар на Zara Словаччина. {error}\n"
+            f"Перевірятиму далі, раптом повернеться.\n{self.where(item)}",
         )
 
     def handle_stock(self, item, product, colors):
@@ -241,23 +250,23 @@ class Monitor:
             for size, availability in color.sizes:
                 if not any(zara.size_matches(wanted, size) for wanted in item.sizes):
                     continue
-                lines.append(f"{color.name} / {size}: {availability.replace('_', ' ')}")
+                lines.append(f"{color.name} / {size}: {STATUS[availability]}")
                 if availability in zara.AVAILABLE:
-                    low = " (few left)" if availability == "low_on_stock" else ""
-                    current[f"{color.product_id}:{normalize(size)}"] = f"{color.name}, size {size}{low}"
+                    low = " (залишилось мало)" if availability == "low_on_stock" else ""
+                    current[f"{color.product_id}:{normalize(size)}"] = f"{color.name}, розмір {size}{low}"
         log(f"{product.code} {product.name}: {'; '.join(lines) or 'requested size not listed'}")
 
         confirmed = saved.get("confirmed_sizes", [])
         new_sizes = [size for size in item.sizes if normalize(size) not in confirmed]
         if new_sizes:
-            text = [f"👀 Watching {product.name} for size {', '.join(item.sizes)}", *lines]
+            text = [f"👀 Стежу за {product.name}, розмір {', '.join(item.sizes)}", *lines]
             offered = list(dict.fromkeys(size for color in colors for size, _ in color.sizes))
             unlisted = [w for w in item.sizes if not any(zara.size_matches(w, o) for o in offered)]
             if unlisted:
                 text.append(
-                    f"⚠️ Size {', '.join(unlisted)} isn't listed right now "
-                    f"(listed: {', '.join(offered) or 'none'}). Check the spelling. "
-                    "If it's correct, I'll alert you when it appears."
+                    f"⚠️ Розміру {', '.join(unlisted)} зараз немає в переліку "
+                    f"(є: {', '.join(offered) or 'жодного'}). Перевірте написання. "
+                    "Якщо все правильно, напишу, коли з'явиться."
                 )
             if self.notifier.send("\n".join(text + [self.where(item)])):
                 saved["confirmed_sizes"] = [normalize(size) for size in item.sizes]
@@ -270,7 +279,7 @@ class Monitor:
         delivered = True
         if fresh:
             # "Back" only applies to a size that was already being watched
-            title = "Available now" if new_sizes else "BACK IN STOCK"
+            title = "Є в наявності" if new_sizes else "ЗНОВУ В НАЯВНОСТІ"
             details = "\n".join(current[key] for key in fresh)
             delivered = self.notifier.send(f"🛍️ {title}: {product.name}\n{details}\n{self.where(item)}")
         # An alert that wasn't delivered stays unsaved, so the next round retries it
@@ -358,10 +367,10 @@ class Monitor:
         halted = self.state.data["halted"]
         if not halted["notified"]:
             halted["notified"] = self.notifier.send(
-                "🛑 The Zara website changed and the code needs to be modified.\n"
-                "I stopped monitoring ALL items, because the results would not be reliable.\n"
-                f"Problem: {halted['reason']}\nPage: {halted['url']}\n"
-                "After fixing zara_monitor/zara.py, run the Monitor workflow with 'resume' checked."
+                "🛑 Сайт Zara змінився, код треба виправити.\n"
+                "Я зупинив перевірку ВСІХ товарів, бо результати були б ненадійні.\n"
+                f"Проблема: {halted['reason']}\nСторінка: {halted['url']}\n"
+                "Після виправлення zara_monitor/zara.py запустіть workflow Monitor з позначкою resume."
             )
             self.state.save()
         log("Monitoring is stopped until the code is fixed and resumed (--resume).")

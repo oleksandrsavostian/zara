@@ -21,7 +21,7 @@ class Blocked(CheckFailed):
 
 
 class NotFound(Exception):
-    """The product or the requested colour is not on Zara Greece right now."""
+    """The product or the requested colour is not on Zara Slovakia right now."""
 
 
 class ColorNotFound(NotFound):
@@ -85,9 +85,9 @@ def _check_loaded(page):
     if not page.ready:
         raise CheckFailed("The page did not finish loading")
     if page.status in (404, 410):
-        raise NotFound("Zara says this page does not exist")
-    if not parts.path.startswith("/gr/"):
-        raise CheckFailed("Zara redirected away from the Greek site")
+        raise NotFound("Zara повідомляє, що такої сторінки немає.")
+    if not parts.path.startswith("/sk/sk/"):
+        raise CheckFailed("Zara redirected away from the Slovak site")
     return parts
 
 
@@ -99,7 +99,7 @@ def parse_page(page, code):
     if "product" not in payload:
         # Zara redirects unknown products to the homepage
         if f"-p{code}" not in parts.path and "viewName" in payload:
-            raise NotFound("The product is not on Zara Greece")
+            raise NotFound("Товару немає на Zara Словаччина.")
         raise SiteChanged("the product data is missing")
 
     try:
@@ -108,7 +108,7 @@ def parse_page(page, code):
         if not re.fullmatch(r"\d{8}", found):
             raise SiteChanged("the product code has a new format")
         if found != code:
-            raise NotFound("Zara opened a different product")
+            raise NotFound("Zara відкрила інший товар.")
         colors = tuple(_parse_color(color) for color in product["detail"]["colors"])
         if not colors:
             raise SiteChanged("the product has no colours")
@@ -215,7 +215,7 @@ def select_colors(product, item):
     if not colors:
         # Sorted, because a changed text would be sent as a new warning
         offered = ", ".join(sorted(f"{c.name} ({c.number})" for c in product.colors))
-        raise ColorNotFound(f"That colour is not listed. Colours right now: {offered}")
+        raise ColorNotFound(f"Такого кольору немає. Зараз є: {offered}")
     return colors
 
 

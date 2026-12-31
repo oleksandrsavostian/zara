@@ -48,7 +48,7 @@ class Item:
     @property
     def url(self):
         query = f"?v1={self.variant}" if self.variant else ""
-        return f"https://www.zara.com/gr/en/-p{self.code}.html{query}"
+        return f"https://www.zara.com/sk/sk/-p{self.code}.html{query}"
 
 
 def display_code(code):
@@ -69,7 +69,7 @@ def parse_reference(text):
         parts = urlsplit(url if "://" in url else "https://" + url)
         product = re.search(r"-p(\d{8})\.html$", parts.path)
         if not product:
-            raise WishlistError(f"This is not a link to a Zara product: {url}")
+            raise WishlistError(f"Це не посилання на товар Zara: {url}")
         variant = parse_qs(parts.query).get("v1", [""])[0]
         code, variant, color = product[1], variant if variant.isdigit() else "", ""
     else:
@@ -79,11 +79,11 @@ def parse_reference(text):
         )
         if not match:
             raise WishlistError(
-                f"'{text}' is not a Zara link or code. A code looks like 5536/027 or 5536/027/712."
+                f"'{text}' не схоже на посилання чи артикул Zara. Артикул виглядає так: 5536/027 або 5536/027/712."
             )
         code, variant, color = match[1].zfill(5) + match[2], "", match[3] or ""
     if code in DISALLOWED:
-        raise WishlistError(f"Zara's robots.txt does not allow checking product {code}.")
+        raise WishlistError(f"robots.txt Zara забороняє перевіряти товар {code}.")
     return code, variant, color
 
 
@@ -105,7 +105,7 @@ def parse_item(entry):
         raise WishlistError("'sizes' must be a size or a list of sizes")
     sizes = tuple(dict.fromkeys(size.strip() for size in sizes if size.strip()))
     if not sizes:
-        raise WishlistError(f"No size given for {reference}. Use 'any' to accept every size.")
+        raise WishlistError(f"Не вказано розмір для {reference}. 'any' означає будь-який.")
 
     return Item(code, sizes, variant, color.strip() or color_number, is_printed_code(reference))
 
@@ -213,5 +213,5 @@ def remove(path, reference, sizes="", color=""):
         if left:
             kept.append({**entry, "sizes": left})
     if not removed:
-        raise WishlistError(f"{reference} (with that size and colour) is not in the wishlist")
+        raise WishlistError(f"{reference} (з таким розміром і кольором) немає у списку")
     write(path, kept)

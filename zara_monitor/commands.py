@@ -10,22 +10,21 @@ from . import wishlist
 from .arrivals import SECTIONS
 from .wishlist import WishlistError, normalize
 
-HELP = """Send me:
+HELP = """Команди:
 
-/add <link or code> <size>
+/add <посилання або артикул> <розмір>
 /list
-/remove <link or code> [size]
-/new - get notified about new products
+/remove <посилання або артикул> [розмір]
 
-Examples:
-/add https://www.zara.com/gr/en/...-p05536027.html?v1=620348433 XS
-/add 5536/027/712 XS,S
-/add 5536/027 M color Ecru
-/add 5536/027 any
+Приклади:
+/add https://www.zara.com/sk/sk/...-p02753522.html XS
+/add 2753/522 S,M
+/add 2753/522 M color čierna
+/add 2753/522 any
 
-I read messages every few minutes, so answers are not instant."""
+Повідомлення читаю раз на кілька хвилин, тому відповідь не миттєва."""
 
-ADD_USAGE = "Which size? Send it like this:\n/add <link or code> XS\nUse 'any' to accept every size."
+ADD_USAGE = "Який розмір? Надішліть так:\n/add <посилання або артикул> XS\n'any' означає будь-який."
 SEVERAL_SIZES = re.compile(r"(?:X{0,3}[SL]|M|[2-5]XL|\d{2})(?: (?:X{0,3}[SL]|M|[2-5]XL|\d{2}))+", re.I)
 # These end up in a public file, so don't accept a whole sentence
 MAX_FIELD_LENGTH = 40
@@ -41,20 +40,20 @@ def split_arguments(words):
     # Zara's share button puts text before the link
     start = next((i for i, word in enumerate(words) if "zara.com/" in word.lower()), 0)
     if not words:
-        raise WishlistError("Send a Zara link or code after the command.")
+        raise WishlistError("Після команди надішліть посилання або артикул Zara.")
     reference, rest = words[start], words[start + 1 :]
     code, variant, color_number = wishlist.parse_reference(reference)
 
     color = ""
     for index, word in enumerate(rest):
-        if word.lower().rstrip(":") in ("color", "colour"):
+        if word.lower().rstrip(":") in ("color", "colour", "колір"):
             rest, color = rest[:index], " ".join(rest[index + 1 :])
             break
     sizes = " ".join(rest).strip(" ,")
     if SEVERAL_SIZES.fullmatch(sizes):
         sizes = sizes.replace(" ", ",")  # "XS S" is two sizes, "ONE SIZE ONLY" is one
     if any(len(part.strip()) > MAX_FIELD_LENGTH for part in [color, *sizes.split(",")]):
-        raise WishlistError("That size or colour is too long. " + ADD_USAGE)
+        raise WishlistError("Розмір або колір задовгий. " + ADD_USAGE)
 
     if "zara.com/" in reference.lower():
         # Rebuilt, so share and tracking parameters don't get published
@@ -92,7 +91,7 @@ class Commands:
             except Exception as error:
                 # One bad message must not block every message after it
                 print(f"::warning::A Telegram command failed ({type(error).__name__})")
-                reply = "❌ I couldn't handle that message. Send /help for examples."
+                reply = "❌ Не зрозумів повідомлення. Приклади: /help"
             if reply:
                 replies += split_reply(reply)
         return replies
@@ -115,6 +114,8 @@ class Commands:
             return self.remove(words[1:])
         if command.startswith("/remove_"):
             return self.remove_by_id(command[len("/remove_") :])
+        if command.startswith("/new"):
+            return "Сповіщення про новинки в цій версії вимкнені."
         if command == "/new":
             return self.follow(words[1:]) if words[1:] else self.show_new()
         if command == "/new_off":
@@ -132,24 +133,24 @@ class Commands:
         if not sizes:
             return ADD_USAGE
         wishlist.add(self.path, reference, sizes, color)
-        details = f"size {', '.join(size.strip() for size in sizes.split(','))}"
+        details = f"розмір {', '.join(size.strip() for size in sizes.split(','))}"
         if color:
-            details += f", colour {color}"
+            details += f", колір {color}"
         if self.state.data["halted"]:
-            following = "⚠️ Monitoring is stopped because Zara's website changed, so it won't be checked yet."
+            following = "⚠️ Перевірки зупинені, бо сайт Zara змінився."
         else:
-            following = "I'm checking it now."
-        return f"✅ Added {reference} ({details}). {following}"
+            following = "Зараз перевірю."
+        return f"✅ Додано {reference} ({details}). {following}"
 
     def remove(self, words):
         if not words:
-            return "Send /list and tap the remove command under the item."
+            return "Надішліть /list і натисніть команду видалення під товаром."
         reference, sizes, color = split_arguments(words)
         try:
             wishlist.remove(self.path, reference, sizes, color)
         except WishlistError as error:
-            return f"❌ {error}. Send /list and tap the remove command under the item."
-        return f"🗑️ Removed {reference}" + (f" (size {sizes})" if sizes else "") + "."
+            return f"❌ {error}. Надішліть /list і натисніть команду видалення під товаром."
+        return f"🗑️ Видалено {reference}" + (f" (розмір {sizes})" if sizes else "") + "."
 
     def remove_by_id(self, wanted):
         entries, kept = wishlist.read(self.path), []
@@ -161,9 +162,9 @@ class Commands:
                 pass
             kept.append(entry)
         if len(kept) == len(entries):
-            return "❌ That item is no longer in the wishlist. Send /list to see what is."
+            return "❌ Цього товару вже немає у списку. Дивіться /list."
         wishlist.write(self.path, kept)
-        return "🗑️ Removed."
+        return "🗑️ Видалено."
 
     def show_new(self):
         followed = wishlist.read_new(self.path)
@@ -210,14 +211,14 @@ class Commands:
         items, problems = wishlist.load(self.path)
         blocks = [self.describe(item) for item in items]
         if problems:
-            blocks.append("Invalid entries in wishlist.yaml:\n" + "\n".join(problems))
+            blocks.append("Помилкові записи у wishlist.yaml:\n" + "\n".join(problems))
         if not blocks:
-            blocks.append("Your wishlist is empty.\n" + HELP)
+            blocks.append("Список порожній.\n" + HELP)
         followed = [SECTIONS[key].title for key in wishlist.read_new(self.path) if key in SECTIONS]
         if followed:
             blocks.append(f"🆕 New products: {', '.join(followed)}. Change: /new")
         if self.state.data["halted"]:
-            blocks.insert(0, "🛑 Monitoring is stopped: Zara's website changed.")
+            blocks.insert(0, "🛑 Перевірки зупинені: сайт Zara змінився.")
         return "\n\n".join(blocks)
 
     def describe(self, item):
@@ -227,16 +228,16 @@ class Commands:
             title += f" ({item.color})"
         available = {key.partition(":")[2] for key in saved.get("available", [])}
         if f"missing:{item.key}" in self.state.data["notices"]:
-            status = "not found on Zara Greece"
+            status = "не знайдено на сайті"
         elif not saved.get("name"):
-            status = "not checked yet"
+            status = "ще не перевірено"
         elif available:
-            status = f"available in {', '.join(sorted(size.upper() for size in available))}"
+            status = f"є: {', '.join(sorted(size.upper() for size in available))}"
         else:
-            status = "waiting for stock"
+            status = "чекаю на появу"
         return (
-            f"• {title}\nSize {', '.join(item.sizes)}: {status}\n"
-            f"{item.page_url(saved)}\nRemove: /remove_{short_id(item)}"
+            f"• {title}\nРозмір {', '.join(item.sizes)}: {status}\n"
+            f"{item.page_url(saved)}\nВидалити: /remove_{short_id(item)}"
         )
 
 

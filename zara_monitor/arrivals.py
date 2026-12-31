@@ -20,7 +20,9 @@ class Section:
         return f"https://www.zara.com/gr/en/{self.slug}-l{self.category}.html"
 
 
-SECTIONS = {
+# Off for the Slovak store: these category ids belong to the Greek one
+SECTIONS = {}
+_GREEK_SECTIONS = {
     section.key: section
     for section in (
         Section("woman", "Woman", "woman-new-in", "1180"),
