@@ -163,43 +163,45 @@ class Monitor:
             log(f"{code}: could not read the sizes ({error})")
             self.notifier.send(size_question(reference))
         else:
-            awaiting = self.state.data.get("awaiting")
-            chosen = None
-            if isinstance(awaiting, dict) and awaiting.get("ref") == reference:
-                chosen = awaiting.get("color")
-            if chosen is None and len(colors) > 1:
-                self.ask_color(reference, product, colors)
-                return
-            if chosen:
-                colors = [c for c in colors if normalize(c.name) == normalize(chosen)] or colors
-            sizes = {}
-            for color_ in colors:
-                for name, availability in color_.sizes:
-                    sizes[name] = sizes.get(name, False) or availability in zara.AVAILABLE
-            self.state.data["awaiting"] = {"ref": reference, "sizes": list(sizes), "color": chosen or ""}
-            labels = [name if available else name + SOLD_OUT for name, available in sizes.items()]
-            rows = [labels[i : i + 3] for i in range(0, len(labels), 3)] + [["any", "❓ Допомога"]]
-            self.notifier.send(
-                f"{product.name}{f' ({chosen})' if chosen else ''}\nЯкий розмір? ❌ означає, що зараз немає.",
-                photo=colors[0].image,
-                keyboard={"keyboard": rows, "resize_keyboard": True},
-            )
+            self.send_choices(reference, product, colors)
         self.state.save()
 
-    def ask_color(self, reference, product, colors):
-        names = {}
+    def send_choices(self, reference, product, colors):
+        """One button per colour and size, or per size if there is only one colour."""
+        stock = {}  # colour name -> {size name: available}
         for color in colors:
-            available = any(state in zara.AVAILABLE for _, state in color.sizes)
-            names[color.name] = names.get(color.name, False) or available
-        self.state.data["awaiting"] = {"ref": reference, "sizes": [], "colors": list(names)}
-        labels = [name if available else name + SOLD_OUT for name, available in names.items()]
-        rows = [labels[i : i + 2] for i in range(0, len(labels), 2)] + [[ALL_COLORS, "❓ Допомога"]]
+            sizes = stock.setdefault(color.name, {})
+            for name, availability in color.sizes:
+                sizes[name] = sizes.get(name, False) or availability in zara.AVAILABLE
+        every = {}
+        for sizes in stock.values():
+            for name, available in sizes.items():
+                every[name] = every.get(name, False) or available
+        pairs, rows = {}, []
+
+        def add_rows(color, label, sizes):
+            buttons = []
+            for name, available in sizes.items():
+                text = f"{label} · {name}" if label else name
+                if label:
+                    pairs[text] = (color, name)
+                buttons.append(text if available else text + SOLD_OUT)
+            width = 2 if label else 3
+            rows.extend(buttons[i : i + width] for i in range(0, len(buttons), width))
+
+        if len(stock) > 1:
+            for color_name, sizes in stock.items():
+                add_rows(color_name, color_name, sizes)
+            add_rows("", ALL_COLORS, every)
+        else:
+            add_rows("", "", every)
+        self.state.data["awaiting"] = {"ref": reference, "sizes": list(every), "pairs": pairs}
+        rows.append(["any", "❓ Допомога"])
         self.notifier.send(
-            f"{product.name}\nЯкий колір? ❌ означає, що зараз немає жодного розміру.",
+            f"{product.name}\nЩо відстежувати? Можна натиснути кілька кнопок. ❌ означає, що зараз немає.",
             photo=colors[0].image,
             keyboard={"keyboard": rows, "resize_keyboard": True},
         )
-        self.state.save()
 
     def check(self, item):
         try:

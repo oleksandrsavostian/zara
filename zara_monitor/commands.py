@@ -131,23 +131,14 @@ class Commands:
             awaiting = self.state.data.get("awaiting")
             if isinstance(awaiting, dict):  # the answer to "which size?"
                 size = text.strip().removesuffix(SOLD_OUT.strip()).strip()
-                colors = awaiting.get("colors")
-                if colors:  # "which colour?" comes before the sizes
-                    wanted = next((c for c in [*colors, ALL_COLORS] if normalize(c) == normalize(size)), None)
-                    if wanted:
-                        awaiting.pop("colors")
-                        awaiting["color"] = "" if wanted == ALL_COLORS else wanted
-                        self.state.data["ask"] = awaiting["ref"]
-                        self.state.save()
-                        return None
-                # A button: the whole text is one size, however Zara spells it
+                # A button: the whole text is one choice, however Zara spells it
+                pair = next((v for k, v in awaiting.get("pairs", {}).items() if normalize(k) == normalize(size)), None)
+                if pair:
+                    return self.add_offered(awaiting["ref"], pair[1], pair[0])
                 offered = next((s for s in awaiting["sizes"] if normalize(s) == normalize(size)), None)
                 if offered:
-                    return self.add_offered(awaiting["ref"], offered, awaiting.get("color") or "")
+                    return self.add_offered(awaiting["ref"], offered, "")
                 if SIZE_WORD.fullmatch(words[0].rstrip(",")):
-                    chosen = awaiting.get("color")
-                    if chosen and not any(w.lower().rstrip(":") in ("color", "colour", "колір") for w in words):
-                        words = [*words, "color", *chosen.split()]
                     return self.add([awaiting["ref"], *words], bare=True)
             if re.match(r"(https?://)?([\w-]+\.)*zara\.com/", words[0], re.I):
                 return self.add(words, bare=True)  # a link and a size are enough
@@ -195,7 +186,9 @@ class Commands:
 
     def add_offered(self, reference, size, color):
         wishlist.add(self.path, reference, [size], color)
-        self.forget_question()
+        # The question stays open, so several buttons can be tapped one after another
+        if self.state.data.pop("ask", None):
+            self.state.save()
         details = f"розмір {size}" + (f", колір {color}" if color else "")
         return f"✅ Додано {reference} ({details}). Зараз перевірю."
 
