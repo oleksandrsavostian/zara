@@ -10,32 +10,39 @@ from . import wishlist
 from .arrivals import SECTIONS
 from .wishlist import WishlistError, normalize
 
-HELP = """Команди:
+HELP = """Щоб додати товар, надішліть артикул, розмір і, за бажанням, колір:
 
-/add <посилання або артикул> <розмір>
+2753/522 L
+2753/522 S,M
+2753/522 M čierna
+2753/522 any
+
+Замість артикула можна посилання.
+
+Команди:
 /list
 /remove <посилання або артикул> [розмір]
-
-Приклади:
-/add https://www.zara.com/sk/sk/...-p02753522.html XS
-/add 2753/522 S,M
-/add 2753/522 M color čierna
-/add 2753/522 any
+/clear видалити весь список
 
 Повідомлення читаю раз на кілька хвилин, тому відповідь не миттєва."""
 
-ADD_USAGE = "Який розмір? Надішліть так:\n/add <посилання або артикул> XS\n'any' означає будь-який."
+ADD_USAGE = "Який розмір? Надішліть так:\n2753/522 XS\n'any' означає будь-який."
+ARTICLE = re.compile(r"\d{4,5}[/-]?\d{3}(?:[/-]?\d{3})?")
+SIZE_WORD = re.compile(r"any|X{0,3}[SL]|M|[2-5]XL|\d{2}", re.I)
 SEVERAL_SIZES = re.compile(r"(?:X{0,3}[SL]|M|[2-5]XL|\d{2})(?: (?:X{0,3}[SL]|M|[2-5]XL|\d{2}))+", re.I)
 # These end up in a public file, so don't accept a whole sentence
 MAX_FIELD_LENGTH = 40
 MAX_REPLY_LENGTH = 3500
 
 
+BUTTONS = {"📋 Список": "/list", "❓ Допомога": "/help", "🗑️ Очистити список": "/clear"}
+
+
 def short_id(item):
     return hashlib.sha256(item.key.encode()).hexdigest()[:6]
 
 
-def split_arguments(words):
+def split_arguments(words, bare=False):
     """Return (reference, sizes, color) from the words after a command."""
     # Zara's share button puts text before the link
     start = next((i for i, word in enumerate(words) if "zara.com/" in word.lower()), 0)
@@ -50,6 +57,14 @@ def split_arguments(words):
             rest, color = rest[:index], " ".join(rest[index + 1 :])
             break
     sizes = " ".join(rest).strip(" ,")
+    if bare and not color:
+        # Without the word "color": leading sizes, and whatever follows is the colour
+        parts = [part for part in re.split(r"[ ,]+", sizes) if part]
+        count = 0
+        while count < len(parts) and SIZE_WORD.fullmatch(parts[count]):
+            count += 1
+        if 0 < count < len(parts):
+            sizes, color = ",".join(parts[:count]), " ".join(parts[count:])
     if SEVERAL_SIZES.fullmatch(sizes):
         sizes = sizes.replace(" ", ",")  # "XS S" is two sizes, "ONE SIZE ONLY" is one
     if any(len(part.strip()) > MAX_FIELD_LENGTH for part in [color, *sizes.split(",")]):
@@ -97,12 +112,16 @@ class Commands:
         return replies
 
     def answer(self, text, private):
-        words = text.split()
+        words = BUTTONS.get(text.strip(), text).split()
         if not words:
             return None
         if not words[0].startswith("/"):
             if re.match(r"(https?://)?([\w-]+\.)*zara\.com/", words[0], re.I):
-                return self.add(words)  # a link and a size are enough
+                return self.add(words, bare=True)  # a link and a size are enough
+            if words[0].lower().rstrip(".:") == "ref" and len(words) > 1:
+                words = words[1:]  # copied from the product page together with "REF."
+            if ARTICLE.fullmatch(words[0].rstrip(",")):
+                return self.add([words[0].rstrip(","), *words[1:]], bare=True)
             return HELP if private else None
 
         command = words[0].split("@")[0].lower()
@@ -110,6 +129,11 @@ class Commands:
             return self.add(words[1:])
         if command == "/list":
             return self.show()
+        if command == "/clear":
+            return "Видалити ВЕСЬ список? Щоб підтвердити, натисніть /clear_yes"
+        if command == "/clear_yes":
+            wishlist.write(self.path, [])
+            return "🗑️ Список очищено."
         if command == "/remove":
             return self.remove(words[1:])
         if command.startswith("/remove_"):
@@ -128,8 +152,8 @@ class Commands:
             return HELP
         return None
 
-    def add(self, words):
-        reference, sizes, color = split_arguments(words)
+    def add(self, words, bare=False):
+        reference, sizes, color = split_arguments(words, bare)
         if not sizes:
             return ADD_USAGE
         wishlist.add(self.path, reference, sizes, color)
@@ -235,6 +259,12 @@ class Commands:
             status = f"є: {', '.join(sorted(size.upper() for size in available))}"
         else:
             status = "чекаю на появу"
+        prices = sorted(set(saved.get("prices", {}).values()))
+        if prices:
+            shown = f"{prices[0] / 100:.2f}".replace(".", ",")
+            if len(prices) > 1:
+                shown += "–" + f"{prices[-1] / 100:.2f}".replace(".", ",")
+            status += f"\nЦіна: {shown} €"
         return (
             f"• {title}\nРозмір {', '.join(item.sizes)}: {status}\n"
             f"{item.page_url(saved)}\nВидалити: /remove_{short_id(item)}"

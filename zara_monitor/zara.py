@@ -86,6 +86,9 @@ def _check_loaded(page):
         raise CheckFailed("The page did not finish loading")
     if page.status in (404, 410):
         raise NotFound("Zara повідомляє, що такої сторінки немає.")
+    if parts.path == "/sk/":
+        # Zara Slovakia sends unknown products to its start page
+        raise NotFound("Товару немає на Zara Словаччина.")
     if not parts.path.startswith("/sk/sk/"):
         raise CheckFailed("Zara redirected away from the Slovak site")
     return parts

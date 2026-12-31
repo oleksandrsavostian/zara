@@ -1,6 +1,14 @@
 import requests
 
 
+# Buttons under the message field. Their texts are understood by commands.py
+KEYBOARD = {
+    "keyboard": [["📋 Список", "❓ Допомога"], ["🗑️ Очистити список"]],
+    "resize_keyboard": True,
+    "is_persistent": True,
+}
+
+
 class ReceiveFailed(Exception):
     def __init__(self, status, reason):
         super().__init__(reason)
@@ -27,7 +35,7 @@ class Telegram:
         try:
             response = requests.post(
                 f"{self._api}/sendPhoto",
-                json={"chat_id": self._chat_id, "photo": photo, "caption": text},
+                json={"chat_id": self._chat_id, "photo": photo, "caption": text, "reply_markup": KEYBOARD},
                 timeout=30,
             )
         except requests.RequestException as error:
@@ -40,7 +48,7 @@ class Telegram:
     def _post(self, text):
         try:
             response = requests.post(
-                f"{self._api}/sendMessage", json={"chat_id": self._chat_id, "text": text[:4000]}, timeout=20
+                f"{self._api}/sendMessage", json={"chat_id": self._chat_id, "text": text[:4000], "reply_markup": KEYBOARD}, timeout=20
             )
         except requests.RequestException as error:
             # The exception text includes the URL, and so the token
