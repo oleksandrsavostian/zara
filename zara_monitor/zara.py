@@ -145,7 +145,7 @@ def _parse_color(color):
 
 
 def _image(container, field):
-    """A photo for the dashboard. It's only decoration, so never a reason to stop."""
+    """A photo for the messages. It's only decoration, so never a reason to stop."""
     try:
         media = container[field]
         media = media[0] if isinstance(media, list) else media
@@ -192,7 +192,7 @@ def _parse_arrival(card):
     code = card["seo"]["seoProductId"]
     if not re.fullmatch(r"\d{8}", code or ""):
         return None
-    url = f"https://www.zara.com/gr/en/{card['seo'].get('keyword') or ''}-p{code}.html?v1={card['id']}"
+    url = f"https://www.zara.com/sk/sk/{card['seo'].get('keyword') or ''}-p{code}.html?v1={card['id']}"
     price = card.get("price")
     if not isinstance(price, int) or card.get("priceUnavailable"):
         price = None

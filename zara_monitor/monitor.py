@@ -2,7 +2,7 @@ import time
 from dataclasses import replace
 
 from . import arrivals, zara
-from .commands import SOLD_OUT, size_question
+from .commands import ALL_COLORS, SOLD_OUT, size_question
 from .history import History
 from .wishlist import Item, display_code, is_printed_code, normalize, parse_reference
 
@@ -163,18 +163,42 @@ class Monitor:
             log(f"{code}: could not read the sizes ({error})")
             self.notifier.send(size_question(reference))
         else:
+            awaiting = self.state.data.get("awaiting")
+            chosen = None
+            if isinstance(awaiting, dict) and awaiting.get("ref") == reference:
+                chosen = awaiting.get("color")
+            if chosen is None and len(colors) > 1:
+                self.ask_color(reference, product, colors)
+                return
+            if chosen:
+                colors = [c for c in colors if normalize(c.name) == normalize(chosen)] or colors
             sizes = {}
             for color_ in colors:
                 for name, availability in color_.sizes:
                     sizes[name] = sizes.get(name, False) or availability in zara.AVAILABLE
-            self.state.data["awaiting"] = {"ref": reference, "sizes": list(sizes)}
+            self.state.data["awaiting"] = {"ref": reference, "sizes": list(sizes), "color": chosen or ""}
             labels = [name if available else name + SOLD_OUT for name, available in sizes.items()]
             rows = [labels[i : i + 3] for i in range(0, len(labels), 3)] + [["any", "❓ Допомога"]]
             self.notifier.send(
-                f"{product.name}\nЯкий розмір? ❌ означає, що зараз немає.",
+                f"{product.name}{f' ({chosen})' if chosen else ''}\nЯкий розмір? ❌ означає, що зараз немає.",
                 photo=colors[0].image,
                 keyboard={"keyboard": rows, "resize_keyboard": True},
             )
+        self.state.save()
+
+    def ask_color(self, reference, product, colors):
+        names = {}
+        for color in colors:
+            available = any(state in zara.AVAILABLE for _, state in color.sizes)
+            names[color.name] = names.get(color.name, False) or available
+        self.state.data["awaiting"] = {"ref": reference, "sizes": [], "colors": list(names)}
+        labels = [name if available else name + SOLD_OUT for name, available in names.items()]
+        rows = [labels[i : i + 2] for i in range(0, len(labels), 2)] + [[ALL_COLORS, "❓ Допомога"]]
+        self.notifier.send(
+            f"{product.name}\nЯкий колір? ❌ означає, що зараз немає жодного розміру.",
+            photo=colors[0].image,
+            keyboard={"keyboard": rows, "resize_keyboard": True},
+        )
         self.state.save()
 
     def check(self, item):

@@ -1,4 +1,4 @@
-"""What the dashboard shows: current stock, and a log of restocks and arrivals.
+"""Statistics: current stock, and a log of restocks and arrivals.
 
 Kept apart from the alert state, and public: only put product data in here.
 """
@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from . import zara
 
-ATHENS = ZoneInfo("Europe/Athens")
+LOCAL_TIME = ZoneInfo("Europe/Bratislava")
 MAX_EVENTS = 5000
 MAX_DAYS = 400
 MAX_ARRIVALS = 24
@@ -22,7 +22,7 @@ class History:
         self.path = Path(path) if path else None
         self.clock = clock
         try:
-            self.data = json.loads(self.path.read_text()) if self.path else {}
+            self.data = json.loads(self.path.read_text(encoding="utf-8")) if self.path else {}
         except FileNotFoundError:
             self.data = {}
         except ValueError:
@@ -43,7 +43,7 @@ class History:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(self.data, separators=(",", ":"), ensure_ascii=False))
+        temporary.write_text(json.dumps(self.data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
         os.replace(temporary, self.path)
 
     def record_run(self, items, sections):
@@ -70,7 +70,7 @@ class History:
         """Count a round that really read Zara, so the statistics show their coverage."""
         now = self.now()
         self.data["last_success"] = now
-        day = datetime.fromtimestamp(now, ATHENS).date().isoformat()
+        day = datetime.fromtimestamp(now, LOCAL_TIME).date().isoformat()
         checks = self.data["checks"]
         checks[day] = checks.get(day, 0) + 1
         for old in sorted(checks)[:-MAX_DAYS]:

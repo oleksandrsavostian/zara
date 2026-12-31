@@ -17,26 +17,11 @@ class Section:
 
     @property
     def url(self):
-        return f"https://www.zara.com/gr/en/{self.slug}-l{self.category}.html"
+        return f"https://www.zara.com/sk/sk/{self.slug}-l{self.category}.html"
 
 
-# Off for the Slovak store: these category ids belong to the Greek one
+# New-product alerts are off: no sections are configured
 SECTIONS = {}
-_GREEK_SECTIONS = {
-    section.key: section
-    for section in (
-        Section("woman", "Woman", "woman-new-in", "1180"),
-        Section("man", "Man", "man-new-in", "711"),
-        Section("girl", "Girl 6-14 years", "kids-girl-new-in", "391"),
-        Section("boy", "Boy 6-14 years", "kids-boy-new-in", "228"),
-        Section("babygirl", "Baby girl 1½-6 years", "kids-babygirl-new-in", "127"),
-        Section("babyboy", "Baby boy 1½-6 years", "kids-babyboy-new-in", "43"),
-        Section("baby", "Baby 0-18 months", "kids-baby-new-in", "7218"),
-        Section("beauty", "Beauty", "woman-beauty-new", "7931"),
-        Section("home", "Zara Home", "home-new-collection", "15856"),
-        Section("homekids", "Zara Home kids", "home-kids-new-in", "3974"),
-    )
-}
 
 
 def read_section(section, load, last_page, sleep):
