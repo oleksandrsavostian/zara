@@ -116,5 +116,5 @@ jobs:
           [ "$previous" != "failure" ] || exit 0 # already reported
           curl -sS -o /dev/null --max-time 20 \
             --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
-            --data-urlencode "text=⚠️ The Zara monitor run failed, so stock may not have been checked. $RUN_URL" \
+            --data-urlencode "text=⚠️ Запуск монітора Zara не вдався, наявність могла не перевіритися. $RUN_URL" \
             "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage"
