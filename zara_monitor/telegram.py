@@ -14,12 +14,28 @@ class Telegram:
         self.failed = False
         self.delivered = False
 
-    def send(self, text):
+    def send(self, text, photo=""):
         """Return whether Telegram accepted the message."""
-        delivered = self._post(text)
+        # A caption is limited to 1024 characters. A failed photo must not lose the alert.
+        delivered = bool(photo) and len(text) <= 1024 and self._post_photo(text, photo)
+        delivered = delivered or self._post(text)
         self.failed = self.failed or not delivered
         self.delivered = self.delivered or delivered
         return delivered
+
+    def _post_photo(self, text, photo):
+        try:
+            response = requests.post(
+                f"{self._api}/sendPhoto",
+                json={"chat_id": self._chat_id, "photo": photo, "caption": text},
+                timeout=30,
+            )
+        except requests.RequestException as error:
+            print(f"Telegram photo failed: {type(error).__name__}", flush=True)
+            return False
+        if not response.ok:
+            print(f"Telegram rejected the photo: HTTP {response.status_code} {_description(response)}", flush=True)
+        return response.ok
 
     def _post(self, text):
         try:
@@ -61,6 +77,6 @@ class Console:
 
     failed = delivered = False
 
-    def send(self, text):
-        print(f"[would send]\n{text}\n", flush=True)
+    def send(self, text, photo=""):
+        print(f"[would send]{' with photo ' + photo if photo else ''}\n{text}\n", flush=True)
         return True

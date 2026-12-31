@@ -26,6 +26,10 @@ def log(message):
     print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}", flush=True)
 
 
+def euros(cents):
+    return f"{cents / 100:.2f} €".replace(".", ",")
+
+
 def notify_once(notifier, state, name, text):
     notices = state.data["notices"]
     if notices.get(name) != text and notifier.send(text):
@@ -245,7 +249,7 @@ class Monitor:
     def handle_stock(self, item, product, colors):
         saved = self.state.data["items"][item.key]
         saved["name"] = product.name  # for /list
-        current, lines = {}, []
+        current, lines, photos = {}, [], {}
         for color in colors:
             for size, availability in color.sizes:
                 if not any(zara.size_matches(wanted, size) for wanted in item.sizes):
@@ -253,7 +257,10 @@ class Monitor:
                 lines.append(f"{color.name} / {size}: {STATUS[availability]}")
                 if availability in zara.AVAILABLE:
                     low = " (залишилось мало)" if availability == "low_on_stock" else ""
-                    current[f"{color.product_id}:{normalize(size)}"] = f"{color.name}, розмір {size}{low}"
+                    price = f", {euros(color.price)}" if color.price else ""
+                    key = f"{color.product_id}:{normalize(size)}"
+                    current[key] = f"{color.name}, розмір {size}{low}{price}"
+                    photos[key] = color.image
         log(f"{product.code} {product.name}: {'; '.join(lines) or 'requested size not listed'}")
 
         confirmed = saved.get("confirmed_sizes", [])
@@ -268,7 +275,8 @@ class Monitor:
                     f"(є: {', '.join(offered) or 'жодного'}). Перевірте написання. "
                     "Якщо все правильно, напишу, коли з'явиться."
                 )
-            if self.notifier.send("\n".join(text + [self.where(item)])):
+            photo = colors[0].image if colors else ""
+            if self.notifier.send("\n".join(text + [self.where(item)]), photo=photo):
                 saved["confirmed_sizes"] = [normalize(size) for size in item.sizes]
         else:
             # Forget removed sizes, so adding one again is confirmed again
@@ -281,10 +289,26 @@ class Monitor:
             # "Back" only applies to a size that was already being watched
             title = "Є в наявності" if new_sizes else "ЗНОВУ В НАЯВНОСТІ"
             details = "\n".join(current[key] for key in fresh)
-            delivered = self.notifier.send(f"🛍️ {title}: {product.name}\n{details}\n{self.where(item)}")
+            delivered = self.notifier.send(f"🛍️ {title}: {product.name}\n{details}\n{self.where(item)}", photo=photos[fresh[0]])
         # An alert that wasn't delivered stays unsaved, so the next round retries it
         saved["available"] = sorted(set(current) if delivered else already & set(current))
+        self.handle_prices(item, product, colors)
         self.state.save()
+
+    def handle_prices(self, item, product, colors):
+        prices = self.state.data["items"][item.key].setdefault("prices", {})
+        for color in colors:
+            if color.price is None:
+                continue
+            before = prices.get(color.product_id)
+            if before and color.price < before:
+                text = (
+                    f"💸 Подешевшало: {product.name}\n{color.name}: "
+                    f"{euros(before)} → {euros(color.price)}\n{self.where(item)}"
+                )
+                if not self.notifier.send(text, photo=color.image):
+                    continue  # keep the old price, so the next round retries
+            prices[color.product_id] = color.price
 
     def check_new(self, section):
         saved = self.state.data.setdefault("new", {}).setdefault(section.key, {})
