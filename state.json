@@ -1,0 +1,31 @@
+{
+  "items": {
+    "01381552|545479867|": {
+      "failures": 0,
+      "name": "KO\u0160E\u013dA S KR\u00cd\u017dIKOVOU V\u00dd\u0160IVKOU Z BAVLNY A \u013dANU",
+      "confirmed_sizes": [
+        "6 rokov (116 cm)"
+      ],
+      "available": [],
+      "prices": {
+        "545479867": 1299
+      }
+    }
+  },
+  "halted": null,
+  "notices": {},
+  "telegram_offset": 648836546,
+  "blocked_rounds": 0,
+  "awaiting": {
+    "ref": "https://www.zara.com/sk/sk/-p01381552.html?v1=545479867",
+    "sizes": [
+      "1\u00bd rokov (86 cm)",
+      "2 rokov (92 cm)",
+      "3 rokov (98 cm)",
+      "4 rokov (104 cm)",
+      "5 rokov (110 cm)",
+      "6 rokov (116 cm)"
+    ],
+    "pairs": {}
+  }
+}
